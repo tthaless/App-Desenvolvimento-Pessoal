@@ -18,6 +18,8 @@ import { lazyScreen } from '../lib/lazy'
 import { toast } from '../lib/toast'
 import TopBar from './TopBar'
 import { SkeletonBlock, SkeletonCard } from './Skeleton'
+import { PROFILE_COLORS, colorClass, colorOf } from '../lib/profileColor'
+import type { ProfileColor } from '../lib/profileColor'
 
 const Settings = lazyScreen(() => import('./Settings'))
 
@@ -25,6 +27,7 @@ export default function Profile({ userId }: { userId: string }) {
   const me = useMembers().find((m) => m.id === userId)
   const [streaks, setStreaks] = useState<StreakRow[]>([])
   const [editing, setEditing] = useState(false)
+  const [color, setColor] = useState<ProfileColor>('padrao')
   const [form, setForm] = useState({ username: '', bio: '', exercises: '' })
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -51,6 +54,7 @@ export default function Profile({ userId }: { userId: string }) {
       exercises: me.exercises ?? '',
     })
     setPins(pinsOf(me))
+    setColor(colorOf(me.profile_color))
     setError(null)
     setEditing(true)
   }
@@ -72,6 +76,17 @@ export default function Profile({ userId }: { userId: string }) {
     if (error) {
       setSaving(false)
       return setError(errorMessage(error))
+    }
+    if (me && color !== colorOf(me.profile_color)) {
+      const res = await supabase
+        .from('profiles')
+        .update({ profile_color: color === 'padrao' ? null : color })
+        .eq('id', userId)
+      if (res.error) {
+        await refreshMembers()
+        setSaving(false)
+        return setError(/profile_color/.test(res.error.message) ? 'Falta rodar o SQL da cor do perfil no Supabase.' : errorMessage(res.error))
+      }
     }
     if (me && pins.slice().sort().join() !== pinsOf(me).slice().sort().join()) {
       try {
@@ -176,7 +191,7 @@ export default function Profile({ userId }: { userId: string }) {
   )
 
   return (
-    <div className="profile">
+    <div className={`profile ${colorClass(editing ? color : colorOf(me.profile_color))}`}>
       <TopBar title="Perfil" right={settingsButton} />
 
       <ProfileHero
@@ -250,6 +265,25 @@ export default function Profile({ userId }: { userId: string }) {
               )}
             </div>
           </div>
+          <fieldset className="pin-field">
+            <legend>Cor do perfil</legend>
+            <div className="color-options" role="radiogroup" aria-label="Cor do perfil">
+              {PROFILE_COLORS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === c.id}
+                  aria-label={c.label}
+                  title={c.label}
+                  className={`color-dot pcolor-${c.id} ${color === c.id ? 'on' : ''}`}
+                  onClick={() => setColor(c.id)}
+                >
+                  {color === c.id && <Check size={16} strokeWidth={3} aria-hidden />}
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <fieldset className="pin-field">
             <legend>Números no perfil</legend>
             <p className="muted small">Até {MAX_PINNED_STATS}. {pinnedStats}/{MAX_PINNED_STATS} escolhidos.</p>

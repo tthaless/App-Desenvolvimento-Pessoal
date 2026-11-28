@@ -13,6 +13,7 @@ import ProfileTabs from './ProfileTabs'
 import { FeaturedBadges } from './Badges'
 import { useDragToClose } from '../lib/useDragToClose'
 import { toast } from '../lib/toast'
+import { colorClass, colorOf } from '../lib/profileColor'
 
 // Um "visitante" que não é ninguém do grupo: assim nada aparece como se fosse seu.
 const VISITOR = '00000000-0000-0000-0000-000000000000'
@@ -65,7 +66,7 @@ export default function ProfileSheet({ userId, viewerId, onClose }: Props) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div
-        className={`sheet profile-sheet ${isSelf ? 'profile-preview' : ''}`}
+        className={`sheet profile-sheet ${colorClass(colorOf(member.profile_color))} ${isSelf ? 'profile-preview' : ''}`}
         ref={sheetRef}
         onClick={(e) => e.stopPropagation()}
         onClickCapture={blockActions}

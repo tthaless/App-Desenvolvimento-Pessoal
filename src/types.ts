@@ -57,6 +57,8 @@ export interface Member {
   current_book_page?: number | null
   /** Até 3 insígnias em destaque no topo do perfil. */
   featured_badges?: string[]
+  /** Cor escolhida pro perfil. */
+  profile_color?: string | null
   /** O que a pessoa escolheu mostrar no perfil. null = ainda não mexeu (vale o padrão). */
   pinned_stats?: string[] | null
   exercises: string | null

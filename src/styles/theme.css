@@ -376,3 +376,39 @@ button.settings-row:active { background: var(--surface-2); }
 .seen-list-items { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .seen-list-items li { display: flex; align-items: center; gap: 12px; }
 .seen-list-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Cor do perfil (tons pastel; "padrao" não muda nada) ---------- */
+.pcolor-salvia { --pc: #6f9e8a; --pc-soft: #c9dccd; --pc-cover: linear-gradient(135deg, #c9dccd 0%, #c9dccd 22%, #eef0e0 72%, #f6f6c9 100%); }
+:root[data-theme="dark"] .pcolor-salvia { --pc: #88c2ab; --pc-cover: linear-gradient(160deg, #21362f, #24262a); }
+.pcolor-ceu { --pc: #6d93c4; --pc-soft: #cddcf0; --pc-cover: linear-gradient(135deg, #cddcf0 0%, #cddcf0 22%, #eef0e0 72%, #f6f6c9 100%); }
+:root[data-theme="dark"] .pcolor-ceu { --pc: #93b4e6; --pc-cover: linear-gradient(160deg, #1f2c40, #24262a); }
+.pcolor-lavanda { --pc: #8f80c9; --pc-soft: #dcd4f1; --pc-cover: linear-gradient(135deg, #dcd4f1 0%, #dcd4f1 22%, #eef0e0 72%, #f6f6c9 100%); }
+:root[data-theme="dark"] .pcolor-lavanda { --pc: #b1a5ec; --pc-cover: linear-gradient(160deg, #2a2540, #24262a); }
+.pcolor-rosa { --pc: #cc8197; --pc-soft: #f2cfd8; --pc-cover: linear-gradient(135deg, #f2cfd8 0%, #f2cfd8 22%, #eef0e0 72%, #f6f6c9 100%); }
+:root[data-theme="dark"] .pcolor-rosa { --pc: #e6a2b6; --pc-cover: linear-gradient(160deg, #3d2129, #24262a); }
+.pcolor-pessego { --pc: #d38e66; --pc-soft: #f7d8c3; --pc-cover: linear-gradient(135deg, #f7d8c3 0%, #f7d8c3 22%, #eef0e0 72%, #f6f6c9 100%); }
+:root[data-theme="dark"] .pcolor-pessego { --pc: #eeab84; --pc-cover: linear-gradient(160deg, #3f2a1e, #24262a); }
+.pcolor-manteiga { --pc: #c4a03a; --pc-soft: #f4e5ac; --pc-cover: linear-gradient(135deg, #f4e5ac 0%, #f4e5ac 22%, #eef0e0 72%, #f6f6c9 100%); }
+:root[data-theme="dark"] .pcolor-manteiga { --pc: #e2c35f; --pc-cover: linear-gradient(160deg, #3b3318, #24262a); }
+.pc-on .phero-avatar .avatar.xl, .pc-on.profile-sheet .phero-avatar .avatar.xl { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--pc), 0 6px 16px rgba(21, 52, 98, .22); }
+.pc-on.profile-sheet .phero-avatar .avatar.xl { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--pc), 0 6px 16px rgba(21, 52, 98, .18); }
+.pc-on .phero.compact .phero-avatar .avatar.xl, .pc-on.profile-sheet .phero.compact .phero-avatar .avatar.xl { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4.5px var(--pc); }
+.pc-on .phero.no-cover .phero-cover, .pc-on.profile-sheet .phero.no-cover .phero-cover,
+:root[data-theme="dark"] .pc-on .phero.no-cover .phero-cover, :root[data-theme="dark"] .pc-on.profile-sheet .phero.no-cover .phero-cover { background: var(--pc-cover); }
+.pc-on .subtabs button.on, .pc-on.profile-sheet .subtabs button.on { border-bottom-color: var(--pc); }
+.pc-on .streak-row .meter > span, .pc-on.profile-sheet .streak-row .meter > span,
+.pc-on .streak-row.act-leitura .meter > span, .pc-on.profile-sheet .streak-row.act-leitura .meter > span { background: var(--pc); }
+.pc-on .month-day.lv2, .pc-on.profile-sheet .month-day.lv2 { background: var(--pc); box-shadow: none; }
+.pc-on .month-day.lv1, .pc-on.profile-sheet .month-day.lv1 { background: var(--pc-soft); }
+:root[data-theme="dark"] .pc-on .month-day.lv1, :root[data-theme="dark"] .pc-on.profile-sheet .month-day.lv1 { background: var(--pc); opacity: .5; }
+.color-options { display: flex; flex-wrap: wrap; gap: 10px; }
+.color-dot {
+  width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--pc-soft) 0%, var(--pc-soft) 50%, var(--pc) 50%, var(--pc) 100%); color: var(--navy);
+  box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 1px rgba(21, 52, 98, .1); transition: box-shadow .2s, transform .12s;
+}
+.color-dot:active { transform: scale(.92); }
+.color-dot.pcolor-padrao { background: linear-gradient(135deg, #bad1c2 0%, #dfe8d6 45%, #f6f6c9 100%); color: var(--navy); box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 1px rgba(21, 52, 98, .12); }
+.color-dot.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--pc); }
+.color-dot.pcolor-padrao.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #bad1c2; }
+:root[data-theme="dark"] .color-dot.pcolor-padrao { color: #17181b; }

@@ -14,10 +14,11 @@ async function fetchMembers(): Promise<Member[]> {
   const readingQuery = (fields: string) => supabase.from('books').select(fields).is('finished_at', null).is('abandoned_at', null)
   const profilesQuery = (fields: string) => supabase.from('profiles').select(fields).order('username')
   let [first, reading] = await Promise.all([
-    profilesQuery('id,username,avatar_path,cover_path,bio,exercises,featured_badges,pinned_stats'),
+    profilesQuery('id,username,avatar_path,cover_path,bio,exercises,featured_badges,pinned_stats,profile_color'),
     readingQuery('user_id,title,author,cover_url,total_pages,current_page'),
   ])
   // Banco ainda sem as colunas novas: busca sem elas.
+  if (first.error && /profile_color/.test(first.error.message)) first = await profilesQuery('id,username,avatar_path,cover_path,bio,exercises,featured_badges,pinned_stats')
   if (first.error && /pinned_stats/.test(first.error.message)) first = await profilesQuery('id,username,avatar_path,cover_path,bio,exercises,featured_badges')
   if (first.error && /featured_badges/.test(first.error.message))
     first = await profilesQuery('id,username,avatar_path,cover_path,bio,exercises')
@@ -38,6 +39,7 @@ async function fetchMembers(): Promise<Member[]> {
     current_book_page: books.get(r.id)?.current_page ?? null,
     featured_badges: (r as { featured_badges?: string[] }).featured_badges ?? [],
     pinned_stats: (r as { pinned_stats?: string[] | null }).pinned_stats ?? null,
+    profile_color: (r as { profile_color?: string | null }).profile_color ?? null,
   }))
   const paths = rows.flatMap((r) => [r.avatar_path, r.cover_path]).filter((p): p is string => !!p)
   // Link de 7 dias, reaproveitado: a foto de perfil não é baixada de novo a cada abertura.
