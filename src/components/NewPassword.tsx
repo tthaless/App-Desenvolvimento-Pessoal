@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { changePassword } from '../lib/account'
+import { setNewPassword } from '../lib/account'
 import { errorMessage } from '../lib/utils'
 import { ArrowMark } from './Logo'
 import PasswordInput from './PasswordInput'
@@ -18,7 +18,7 @@ export default function NewPassword({ onDone }: { onDone: () => void }) {
     setBusy(true)
     setError(null)
     try {
-      await changePassword(password)
+      await setNewPassword(password)
       history.replaceState(null, '', '/')
       onDone()
     } catch (err) {

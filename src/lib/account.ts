@@ -2,7 +2,19 @@ import { supabase } from './supabase'
 import { clearMembers } from './members'
 import { disablePush } from './push'
 
-export async function changePassword(password: string) {
+/** Define a senha nova sem pedir a atual: só pro link de "Esqueci minha senha". */
+export async function setNewPassword(password: string) {
+  const { error } = await supabase.auth.updateUser({ password })
+  if (error) throw error
+}
+
+/** Troca a senha, conferindo antes a senha atual. */
+export async function changePassword(current: string, password: string) {
+  const { data } = await supabase.auth.getUser()
+  const email = data.user?.email
+  if (!email) throw new Error('Entre de novo na sua conta pra trocar a senha.')
+  const check = await supabase.auth.signInWithPassword({ email, password: current })
+  if (check.error) throw new Error(/invalid/i.test(check.error.message) ? 'Senha atual incorreta.' : check.error.message)
   const { error } = await supabase.auth.updateUser({ password })
   if (error) throw error
 }

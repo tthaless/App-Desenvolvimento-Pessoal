@@ -111,6 +111,7 @@ function Row({
 }
 
 function ChangePassword({ onDone }: { onDone: () => void }) {
+  const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,11 +120,13 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (!current) return setError('Digite a sua senha atual.')
     if (password !== confirm) return setError('As duas senhas não são iguais.')
+    if (password === current) return setError('A nova senha é igual à atual.')
     setBusy(true)
     setError(null)
     try {
-      await changePassword(password)
+      await changePassword(current, password)
       setOk(true)
       toast('Senha trocada')
       setTimeout(onDone, 1400)
@@ -136,6 +139,10 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
 
   return (
     <form className="settings-form" onSubmit={submit}>
+      <label>
+        Senha atual
+        <PasswordInput value={current} onChange={setCurrent} autoComplete="current-password" />
+      </label>
       <label>
         Nova senha
         <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
