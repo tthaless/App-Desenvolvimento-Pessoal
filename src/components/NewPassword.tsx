@@ -8,13 +8,11 @@ import PasswordInput from './PasswordInput'
 /** Tela aberta pelo link de "esqueci minha senha": cria a senha nova. */
 export default function NewPassword({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (password !== confirm) return setError('As duas senhas não são iguais.')
     setBusy(true)
     setError(null)
     try {
@@ -38,10 +36,6 @@ export default function NewPassword({ onDone }: { onDone: () => void }) {
         <label>
           Nova senha
           <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
-        </label>
-        <label>
-          Repita a senha
-          <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" />
         </label>
         {error && (
           <p className="msg error" role="alert">
