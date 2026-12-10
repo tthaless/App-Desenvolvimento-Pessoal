@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { Camera, Check, FlipHorizontal2, ImageIcon, RefreshCw, SwitchCamera, X } from 'lucide-react'
+import { Camera, Check, FlipHorizontal2, ImageIcon, RefreshCw, SwitchCamera, X, Zap, ZapOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { LONG_CACHE } from '../lib/signed'
 import { closeCamera, notifyPosted, useCamera } from '../lib/camera'
@@ -21,6 +21,7 @@ const DENIED_KEY = 'streak:camera-negada'
 const DIGITAL_MAX = 3
 /** Teto do zoom da própria câmera. */
 const HW_MAX = 8
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const fmtZoom = (z: number) => `${z.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}x`
 
 /** Tela cheia de nova prova: tira a foto, escolhe a atividade e posta. */
@@ -100,6 +101,15 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
   const [showZoom, setShowZoom] = useState(false)
   const pinch = useRef<{ ids: Map<number, { x: number; y: number }>; startDist: number; startZoom: number }>({ ids: new Map(), startDist: 0, startZoom: 1 })
   const hideZoomTimer = useRef<number>(0)
+  // Lente ultra-angular (0,5x): no iPhone é uma câmera separada; troca de câmera ao escolher.
+  const [lens, setLens] = useState<'main' | 'ultra'>('main')
+  const [ultraId, setUltraId] = useState<string | null>(null)
+  const pendingZoom = useRef<number | null>(null)
+  // Flash: luz da câmera traseira quando o celular deixa; na frontal, a tela acende em branco.
+  const [flashOn, setFlashOn] = useState(false)
+  const [torch, setTorch] = useState(false)
+  const [screenFlash, setScreenFlash] = useState(false)
+  const [shooting, setShooting] = useState(false)
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -110,19 +120,43 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
     if (status === 'unavailable' || status === 'denied') return
     let cancelled = false
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
+      .getUserMedia({
+        video:
+          lens === 'ultra' && ultraId && facing === 'environment'
+            ? { deviceId: { exact: ultraId }, width: { ideal: 1920 }, height: { ideal: 1440 } }
+            : { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+        audio: false,
+      })
       .then((stream) => {
         if (cancelled) return stream.getTracks().forEach((t) => t.stop())
         stop()
         streamRef.current = stream
         const track = stream.getVideoTracks()[0]
-        const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number } }
-        if (caps.zoom && caps.zoom.max > caps.zoom.min) {
-          setZoomRange({ min: Math.max(caps.zoom.min, 0.5), max: Math.min(caps.zoom.max, HW_MAX), hw: true })
-        } else {
-          setZoomRange({ min: 1, max: DIGITAL_MAX, hw: false })
+        const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number }; torch?: boolean }
+        const range =
+          lens === 'ultra'
+            ? { min: 1, max: 1, hw: false }
+            : caps.zoom && caps.zoom.max > caps.zoom.min
+              ? { min: Math.max(caps.zoom.min, 0.5), max: Math.min(caps.zoom.max, HW_MAX), hw: true }
+              : { min: 1, max: DIGITAL_MAX, hw: false }
+        setZoomRange(range)
+        setTorch(!!caps.torch)
+        // Ao voltar da ultra-angular por um botão (2x, por exemplo), já aplica o zoom pedido.
+        const want = pendingZoom.current
+        pendingZoom.current = null
+        const z = want ? Math.min(range.max, Math.max(range.min, want)) : 1
+        setZoom(z)
+        if (range.hw && z !== 1) track.applyConstraints({ advanced: [{ zoom: z } as MediaTrackConstraintSet] }).catch(() => {})
+        // Procura a ultra-angular (os nomes só aparecem depois da permissão).
+        if (facing === 'environment' && !ultraId) {
+          navigator.mediaDevices
+            .enumerateDevices()
+            .then((list) => {
+              const ultra = list.find((d) => d.kind === 'videoinput' && /ultra/i.test(d.label) && !/front|frontal/i.test(d.label))
+              if (!cancelled && ultra) setUltraId(ultra.deviceId)
+            })
+            .catch(() => {})
         }
-        setZoom(1)
         const v = videoRef.current
         if (v) {
           v.srcObject = stream
@@ -146,11 +180,29 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facing, attempt])
+  }, [facing, attempt, lens])
 
   useEffect(() => stop, [stop])
 
+  function chooseZoom(z: number) {
+    if (z < 1 && ultraId && !(zoomRange.hw && zoomRange.min < 1)) {
+      if (lens !== 'ultra') setLens('ultra')
+      return
+    }
+    if (lens === 'ultra') {
+      pendingZoom.current = z
+      setLens('main')
+      return
+    }
+    applyZoom(z, false)
+  }
+
   function applyZoom(next: number, flashLabel = true) {
+    if (lens === 'ultra') {
+      // Na ultra-angular, abrir os dedos volta pra lente normal.
+      if (next > 1.15) chooseZoom(1)
+      return
+    }
     const z = Math.round(Math.min(zoomRange.max, Math.max(zoomRange.min, next)) * 10) / 10
     setZoom(z)
     if (zoomRange.hw) {
@@ -187,10 +239,38 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
     if (pinch.current.ids.size < 2) pinch.current.startDist = 0
   }
 
-  const digital = zoomRange.hw ? 1 : zoom
-  const presets = [zoomRange.min < 1 ? zoomRange.min : null, 1, 2, zoomRange.max >= 3 ? 3 : null].filter((z): z is number => z !== null && z <= zoomRange.max)
+  const digital = zoomRange.hw || lens === 'ultra' ? 1 : zoom
+  const shownZoom = lens === 'ultra' ? 0.5 : zoom
+  const hasUltra = facing === 'environment' && (lens === 'ultra' || !!ultraId || (zoomRange.hw && zoomRange.min < 1))
+  const presets = [hasUltra ? (zoomRange.hw && zoomRange.min < 1 ? zoomRange.min : 0.5) : null, 1, 2, lens === 'ultra' || zoomRange.max >= 3 ? 3 : null].filter(
+    (z): z is number => z !== null,
+  )
+  const canFlash = facing === 'user' || torch
 
-  function shoot() {
+  async function shoot() {
+    if (shooting) return
+    const v = videoRef.current
+    if (!v || !v.videoWidth) return
+    if (flashOn && canFlash) {
+      setShooting(true)
+      const track = streamRef.current?.getVideoTracks()[0]
+      if (facing === 'user') {
+        setScreenFlash(true)
+        await wait(450)
+      } else if (track) {
+        await track.applyConstraints({ advanced: [{ torch: true } as MediaTrackConstraintSet] }).catch(() => {})
+        await wait(500)
+      }
+      grab()
+      setScreenFlash(false)
+      if (facing !== 'user') track?.applyConstraints({ advanced: [{ torch: false } as MediaTrackConstraintSet] }).catch(() => {})
+      setShooting(false)
+      return
+    }
+    grab()
+  }
+
+  function grab() {
     const v = videoRef.current
     if (!v || !v.videoWidth) return
     // Salva exatamente o que aparece no visor: o centro da imagem em 3:4 (retrato).
@@ -249,14 +329,14 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
               aria-label="Visor da câmera"
             />
             {flash && <span className="cam-flash" onAnimationEnd={() => setFlash(false)} aria-hidden />}
-            {showZoom && <span className="cam-zoom-label">{fmtZoom(zoom)}</span>}
+            {showZoom && <span className="cam-zoom-label">{fmtZoom(shownZoom)}</span>}
             {status === 'live' && presets.length > 1 && (
               <div className="cam-zoom" role="group" aria-label="Zoom">
                 {presets.map((z) => {
-                  const active = presets.reduce((best, p) => (zoom >= p - 0.05 ? p : best), presets[0]) === z
+                  const active = presets.reduce((best, p) => (shownZoom >= p - 0.05 ? p : best), presets[0]) === z
                   return (
-                    <button key={z} className={active ? 'on' : ''} onClick={() => applyZoom(z, false)} aria-label={`Zoom ${fmtZoom(z)}`} aria-pressed={active}>
-                      {active ? fmtZoom(zoom) : fmtZoom(z)}
+                    <button key={z} className={active ? 'on' : ''} onClick={() => chooseZoom(z)} aria-label={`Zoom ${fmtZoom(z)}`} aria-pressed={active}>
+                      {active ? fmtZoom(shownZoom) : fmtZoom(z)}
                     </button>
                   )
                 })}
@@ -283,7 +363,7 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
             </button>
             {status === 'denied' && (
               <button
-                className="link-btn"
+                className="btn cam-retry big-btn"
                 onClick={() => {
                   try {
                     localStorage.removeItem(DENIED_KEY)
@@ -294,7 +374,7 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
                   setAttempt((n) => n + 1)
                 }}
               >
-                Tentar a câmera do app de novo
+                <RefreshCw size={18} aria-hidden /> Tentar a câmera do app de novo
               </button>
             )}
           </div>
@@ -306,20 +386,35 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
           <X size={22} aria-hidden />
         </button>
         <span className="cam-title">Nova prova</span>
-        <span className="cam-round-spacer" aria-hidden />
+        {live && canFlash ? (
+          <button
+            className={`cam-round ${flashOn ? 'flash-on' : ''}`}
+            onClick={() => setFlashOn((f) => !f)}
+            aria-pressed={flashOn}
+            aria-label={flashOn ? 'Desligar flash' : 'Ligar flash'}
+          >
+            {flashOn ? <Zap size={20} fill="currentColor" aria-hidden /> : <ZapOff size={20} aria-hidden />}
+          </button>
+        ) : (
+          <span className="cam-round-spacer" aria-hidden />
+        )}
       </header>
+      {screenFlash && <div className="cam-screen-flash" aria-hidden />}
 
       {live && (
         <footer className="cam-controls">
           <button className="cam-round" onClick={() => galleryRef.current?.click()} aria-label="Escolher da galeria">
             <ImageIcon size={22} aria-hidden />
           </button>
-          <button className="cam-shutter" onClick={shoot} disabled={status !== 'live'} aria-label="Tirar foto">
+          <button className="cam-shutter" onClick={shoot} disabled={status !== 'live' || shooting} aria-label="Tirar foto">
             <span aria-hidden />
           </button>
           <button
             className="cam-round"
-            onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))}
+            onClick={() => {
+              setLens('main')
+              setFacing((f) => (f === 'environment' ? 'user' : 'environment'))
+            }}
             aria-label="Virar câmera"
           >
             <SwitchCamera size={22} aria-hidden />
