@@ -432,3 +432,8 @@ button.settings-row:active { background: var(--surface-2); }
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none;
   padding: 6px 12px; border-radius: 99px; background: rgba(0, 0, 0, .5); color: #fff; font-size: 15px; font-weight: 700;
 }
+
+/* ---------- Espelhar a foto antes de postar ---------- */
+.cam-photo { position: relative; }
+.cam-mirror { position: absolute; right: 24px; bottom: 12px; z-index: 1; background: rgba(0, 0, 0, .45); }
+.cam-mirror.on { background: rgba(255, 255, 255, .92); color: #111; }

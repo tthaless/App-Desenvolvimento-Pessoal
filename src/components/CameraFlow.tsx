@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { Camera, Check, ImageIcon, RefreshCw, SwitchCamera, X } from 'lucide-react'
+import { Camera, Check, FlipHorizontal2, ImageIcon, RefreshCw, SwitchCamera, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { LONG_CACHE } from '../lib/signed'
 import { closeCamera, notifyPosted, useCamera } from '../lib/camera'
@@ -355,6 +355,7 @@ function Review({
   const [kind, setKind] = useState<ProofKind | null>(preset)
   const [caption, setCaption] = useState('')
   const [page, setPage] = useState('')
+  const [mirrored, setMirrored] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -392,7 +393,7 @@ function Review({
     try {
       const activity = chosen.kind
       const path = `${userId}/${activity}-${Date.now()}.jpg`
-      const blob = await compressImage(photo.file)
+      const blob = await compressImage(photo.file, undefined, undefined, mirrored)
       const up = await supabase.storage.from('provas').upload(path, blob, { contentType: 'image/jpeg', ...LONG_CACHE })
       if (up.error) throw up.error
       const row: Record<string, unknown> = { activity, photo_path: path, caption: caption.trim() || null }
@@ -456,7 +457,16 @@ function Review({
       </header>
 
       <div className="cam-photo">
-        <img src={photo.url} alt="Foto da prova" />
+        <img src={photo.url} alt="Foto da prova" style={mirrored ? { transform: 'scaleX(-1)' } : undefined} />
+        <button
+          className={`cam-round cam-mirror ${mirrored ? 'on' : ''}`}
+          onClick={() => setMirrored((m) => !m)}
+          disabled={sending}
+          aria-pressed={mirrored}
+          aria-label="Espelhar a foto"
+        >
+          <FlipHorizontal2 size={20} aria-hidden />
+        </button>
       </div>
 
       <section className="cam-panel" aria-label="Escolher atividade">

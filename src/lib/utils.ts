@@ -60,14 +60,20 @@ function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
 }
 
 /** Reduz a foto para no máximo 1080px e ~100-150 KB antes de enviar. */
-export async function compressImage(file: File, maxSize = 1080, quality = 0.72): Promise<Blob> {
+export async function compressImage(file: File, maxSize = 1080, quality = 0.72, mirror = false): Promise<Blob> {
   const img = await decodeImage(file)
   try {
     const scale = Math.min(1, maxSize / Math.max(img.width, img.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(img.width * scale)
     canvas.height = Math.round(img.height * scale)
-    canvas.getContext('2d')!.drawImage(img.source, 0, 0, canvas.width, canvas.height)
+    const ctx = canvas.getContext('2d')!
+    // Espelhar: vira a foto da esquerda pra direita (selfie igual ao espelho).
+    if (mirror) {
+      ctx.translate(canvas.width, 0)
+      ctx.scale(-1, 1)
+    }
+    ctx.drawImage(img.source, 0, 0, canvas.width, canvas.height)
     return await toJpeg(canvas, quality)
   } finally {
     img.done()
