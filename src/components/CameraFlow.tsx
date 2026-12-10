@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PointerEvent } from 'react'
 import { Camera, Check, ImageIcon, RefreshCw, SwitchCamera, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { LONG_CACHE } from '../lib/signed'
@@ -16,6 +17,11 @@ type Facing = 'environment' | 'user'
 type CamStatus = 'starting' | 'live' | 'unavailable' | 'denied'
 
 const DENIED_KEY = 'streak:camera-negada'
+/** Zoom máximo recortando a imagem (sem zoom da câmera): mais que isso fica borrado. */
+const DIGITAL_MAX = 3
+/** Teto do zoom da própria câmera. */
+const HW_MAX = 8
+const fmtZoom = (z: number) => `${z.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}x`
 
 /** Tela cheia de nova prova: tira a foto, escolhe a atividade e posta. */
 export default function CameraFlow({ userId }: { userId: string }) {
@@ -88,6 +94,12 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
   })
   const [flash, setFlash] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  // Zoom: usa o da própria câmera quando o celular deixa; senão, aproxima recortando a imagem.
+  const [zoom, setZoom] = useState(1)
+  const [zoomRange, setZoomRange] = useState<{ min: number; max: number; hw: boolean }>({ min: 1, max: DIGITAL_MAX, hw: false })
+  const [showZoom, setShowZoom] = useState(false)
+  const pinch = useRef<{ ids: Map<number, { x: number; y: number }>; startDist: number; startZoom: number }>({ ids: new Map(), startDist: 0, startZoom: 1 })
+  const hideZoomTimer = useRef<number>(0)
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -103,6 +115,14 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
         if (cancelled) return stream.getTracks().forEach((t) => t.stop())
         stop()
         streamRef.current = stream
+        const track = stream.getVideoTracks()[0]
+        const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number } }
+        if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+          setZoomRange({ min: Math.max(caps.zoom.min, 0.5), max: Math.min(caps.zoom.max, HW_MAX), hw: true })
+        } else {
+          setZoomRange({ min: 1, max: DIGITAL_MAX, hw: false })
+        }
+        setZoom(1)
         const v = videoRef.current
         if (v) {
           v.srcObject = stream
@@ -130,6 +150,46 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
 
   useEffect(() => stop, [stop])
 
+  function applyZoom(next: number, flashLabel = true) {
+    const z = Math.round(Math.min(zoomRange.max, Math.max(zoomRange.min, next)) * 10) / 10
+    setZoom(z)
+    if (zoomRange.hw) {
+      const track = streamRef.current?.getVideoTracks()[0]
+      track?.applyConstraints({ advanced: [{ zoom: z } as MediaTrackConstraintSet] }).catch(() => {})
+    }
+    if (flashLabel) {
+      setShowZoom(true)
+      window.clearTimeout(hideZoomTimer.current)
+      hideZoomTimer.current = window.setTimeout(() => setShowZoom(false), 900)
+    }
+  }
+
+  // Pinça com dois dedos no visor.
+  function onPointerDown(e: PointerEvent) {
+    const p = pinch.current
+    p.ids.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (p.ids.size === 2) {
+      const [a, b] = [...p.ids.values()]
+      p.startDist = Math.hypot(a.x - b.x, a.y - b.y)
+      p.startZoom = zoom
+    }
+  }
+  function onPointerMove(e: PointerEvent) {
+    const p = pinch.current
+    if (!p.ids.has(e.pointerId)) return
+    p.ids.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (p.ids.size !== 2 || !p.startDist) return
+    const [a, b] = [...p.ids.values()]
+    applyZoom(p.startZoom * (Math.hypot(a.x - b.x, a.y - b.y) / p.startDist))
+  }
+  function onPointerUp(e: PointerEvent) {
+    pinch.current.ids.delete(e.pointerId)
+    if (pinch.current.ids.size < 2) pinch.current.startDist = 0
+  }
+
+  const digital = zoomRange.hw ? 1 : zoom
+  const presets = [zoomRange.min < 1 ? zoomRange.min : null, 1, 2, zoomRange.max >= 3 ? 3 : null].filter((z): z is number => z !== null && z <= zoomRange.max)
+
   function shoot() {
     const v = videoRef.current
     if (!v || !v.videoWidth) return
@@ -139,6 +199,9 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
     const ratio = 3 / 4
     const cw = vw / vh > ratio ? Math.round(vh * ratio) : vw
     const ch = vw / vh > ratio ? vh : Math.round(vw / ratio)
+    // Zoom digital: pega só o centro, do tamanho que aparece no visor.
+    const sw = cw / digital
+    const sh = ch / digital
     const canvas = document.createElement('canvas')
     canvas.width = cw
     canvas.height = ch
@@ -148,7 +211,8 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
       ctx.translate(canvas.width, 0)
       ctx.scale(-1, 1)
     }
-    ctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, cw, ch)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, cw, ch)
     setFlash(true)
     haptic()
     canvas.toBlob(
@@ -174,8 +238,9 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
     <div className="cam-capture">
       <div className="cam-view">
         {live && (
-          <div className="cam-frame">
+          <div className="cam-frame" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
             <video
+              style={{ transform: `${facing === 'user' ? 'scaleX(-1) ' : ''}scale(${digital})` }}
               ref={videoRef}
               className={`cam-video ${facing === 'user' ? 'mirror' : ''} ${status === 'live' ? 'on' : ''}`}
               playsInline
@@ -184,6 +249,19 @@ function Capture({ onPhoto, onClose }: { onPhoto: (file: File, gallery: boolean)
               aria-label="Visor da câmera"
             />
             {flash && <span className="cam-flash" onAnimationEnd={() => setFlash(false)} aria-hidden />}
+            {showZoom && <span className="cam-zoom-label">{fmtZoom(zoom)}</span>}
+            {status === 'live' && presets.length > 1 && (
+              <div className="cam-zoom" role="group" aria-label="Zoom">
+                {presets.map((z) => {
+                  const active = presets.reduce((best, p) => (zoom >= p - 0.05 ? p : best), presets[0]) === z
+                  return (
+                    <button key={z} className={active ? 'on' : ''} onClick={() => applyZoom(z, false)} aria-label={`Zoom ${fmtZoom(z)}`} aria-pressed={active}>
+                      {active ? fmtZoom(zoom) : fmtZoom(z)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
         {!live && (
